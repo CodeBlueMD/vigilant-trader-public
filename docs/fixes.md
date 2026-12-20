@@ -1,0 +1,20 @@
+# Bugs already fixed
+
+Check here when something looks like a repeat of an old bug.
+
+- **High signals were impossible.** The persistence gate compared "up/down" with "bullish/bearish", so no signal email had fired since 2 June 2026.
+- **Bear markets were silent.** The market gate ignored signal direction.
+- **Reversal signals couldn't reach High.** The direction logic and the gates contradicted each other.
+- **The earnings gate never saw a date.** yfinance's date format was being filtered out.
+- **30-day and 60-day results were wrong.** They used the price on the evaluation day rather than the real day 30 or 60.
+- **Stock splits corrupted returns.** CRWD's 4-for-1 split showed as about -70%.
+- **The monthly report always said "pending".** It only looked at the past 30 days.
+- **Groq's models had been retired,** so the AI summary had stopped working.
+- **Bearish alert emails** had the stop on the wrong side of the price.
+- **Sleeping Mac:** the scheduler's 1-second grace period skipped runs. It's now 6 hours.
+- **A rule that turned into a SELL was never alerted.** The exit check fired only on the day a rule turned on. GLD's 20%-off-high rule had been on since 22 September 2026 and became a SELL at the 6 December backtest refresh, so nothing fired: the only trace was a SELL in the Sunday table. The check now also fires when a rule that is already on starts passing the protection test. One limit remains: that SELL is announced once, so if it later fails the test and passes again, there is no new alert unless the rule itself turns on again.
+- **Exit alerts threw away their own reasoning.** `send_exit_alert` kept only the label out of the body it was handed, so a whole email could read "QQQM: exit rule turned on at $260.22. Rule output: HOLD." The position, the trade-off table, how long the rule has been on, and the headlines now go out with it.
+- **Google News kept answering 429.** The app made about 34 requests a day with no spacing, no retry and no cache, several of them for the same search (VFV.TO and SPY both search "S&P 500"; the 07:30 and 07:45 jobs each fetched all 13 tickers). Now cached for 30 minutes per search term rather than per ticker, spaced 1.5s apart, retried up to 3 times on a throttle or server error with the `Retry-After` honoured but capped at 20s. Two morning passes went from 26 requests to 12, measured live. Callers must not add their own spacing — it lives in `news.py`.
+- **A failed headline fetch looked exactly like quiet news.** `fetch_headlines` returned `[]` either way, so a throttled fetch silently showed nothing. It still returns a list, but `headlines_unavailable(ticker)` now tells the two apart, and the email says "Google News did not answer... this is a gap" instead of leaving the section out. A fetch that fails also falls back to the last headlines read, if there are any.
+- **A portfolio figure could reach the AI.** `generate_positional_narrative` built the line "Fresh entry opportunity. Suggested position: $X USD." into its prompt, where X is `AVAILABLE_CAPITAL_USD` times 0.15 — a portfolio figure, which the hard constraints say never goes to the AI, and the capital itself is recoverable from it. The function has no callers today, so nothing was leaking when this was found, but the 34 signals logged in late May and early June 2026 carry narratives in exactly this prompt's format (three sentences, and QQQM's mentions "the ATR-based stop (3% under entry)"), so it was live then and 22 of them were non-holdings, which is the branch that carried the figure. Prompts are not logged, so this cannot be proved — treat it as likely, not certain. The figure and its parameter are now gone, with a comment saying not to add them back, and a test asserts both that no "$" reaches the prompt and that passing the argument raises `TypeError`.
+- **The Sunday email pointed at an alert that wasn't there.** "A tested rule is on: Gold SELL. See the alert above." went out with no alert above it. It now points at the rule table further down the same email.
